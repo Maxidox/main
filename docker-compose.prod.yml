@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # App
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: playshot-app
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql://postgres:${DB_PASSWORD}@postgres:5432/playshot
+      - NEXTAUTH_URL=${NEXTAUTH_URL}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - playshot-network
+
+  # PostgreSQL
+  postgres:
+    image: postgres:16-alpine
+    container_name: playshot-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: playshot
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - playshot-network
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    container_name: playshot-redis
+    restart: always
+    volumes:
+      - redis_data:/data
+    networks:
+      - playshot-network
+
+  # Nginx
+  nginx:
+    image: nginx:alpine
+    container_name: playshot-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - app
+    networks:
+      - playshot-network
+
+networks:
+  playshot-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
